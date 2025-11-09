@@ -1,0 +1,7 @@
+{
+  "files.associations": {
+    "client2.h": "c",
+    "__config": "cpp",
+    "stdio.h": "c"
+  }
+}
