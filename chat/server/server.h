@@ -1,5 +1,5 @@
-#ifndef SERVER2_SERVER_H
-#define SERVER2_SERVER_H
+#ifndef SERVER_SERVER_H
+#define SERVER_SERVER_H
 
 #ifdef WIN32
 
@@ -17,8 +17,8 @@
 #define INVALID_SOCKET -1
 #define SOCKET_ERROR -1
 #define closesocket(s) close(s)
-typedef int SOCKET;
-typedef struct sockaddr_in SOCKADDR_IN;
+typedef int SOCKET;                     // 统一套接字类型为 int（Unix 系）
+typedef struct sockaddr_in SOCKADDR_IN; // IPv4 地址结构体
 typedef struct sockaddr SOCKADDR;
 typedef struct in_addr IN_ADDR;
 
@@ -28,23 +28,40 @@ typedef struct in_addr IN_ADDR;
 
 #endif
 
-#define CRLF "\r\n"
-#define PORT 1977
-#define MAX_CLIENTS 100
+#define CRLF "\r\n"     // 网络消息换行符（兼容 Windows 文本行）
+#define PORT 1977       // 服务器监听端口
+#define MAX_CLIENTS 100 // 支持的最大同时连接数
 
-#define BUF_SIZE 1024
+#define BUF_SIZE 1024 // 收发消息缓冲区大小
 
-#include "client2.h"
+#include "client.h" // 引入 Client 结构体定义
 
+// 初始化/反初始化平台（Windows 需 WSAStartup/WSACleanup）
 static void init(void);
 static void end(void);
+
+// 服务器主循环：select 监听键盘、监听套接字与各客户端套接字
 static void app(void);
+
+// 创建、绑定并监听套接字
 static int init_connection(void);
+
+// 关闭监听套接字
 static void end_connection(int sock);
+
+// 从客户端读取数据；返回 0 表示断开，>0 表示读到字节数
 static int read_client(SOCKET sock, char *buffer);
+
+// 向客户端写入一条消息
 static void write_client(SOCKET sock, const char *buffer);
+
+// 向所有其他客户端广播消息；from_server=1 表示系统通知
 static void send_message_to_all_clients(Client *clients, Client client, int actual, const char *buffer, char from_server);
+
+// 从在线列表移除某个客户端
 static void remove_client(Client *clients, int to_remove, int *actual);
+
+// 关闭所有在线客户端连接
 static void clear_clients(Client *clients, int actual);
 
 #endif /* guard */

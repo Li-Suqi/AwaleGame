@@ -2,6 +2,13 @@
   "files.associations": {
     "client2.h": "c",
     "__config": "cpp",
-    "stdio.h": "c"
+    "stdio.h": "c",
+    "_fd_def.h": "c",
+    "server.h": "c",
+    "game_session.h": "c",
+    "client.h": "c",
+    "awale.h": "c",
+    "types.h": "c",
+    "inet.h": "c"
   }
 }
