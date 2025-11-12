@@ -77,13 +77,16 @@ static void write_client(SOCKET sock, const char *buffer);
 static void send_message_to_all_clients(Client *clients, Client client, int actual, const char *buffer, char from_server);
 
 // 指令处理逻辑
-static void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, int accept_idx, GameSession *games);
+static void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, GameSession *games);
 static void handle_login(Client *clients, int actual_clients, int sender_idx, const char *username);
 static void handle_list(Client *clients, int actual_clients, int sender_idx);
-static void handle_challenge(Client *clients, int actual_clients, int challenge_idx, const char *target_name);
-static void handle_accept(Client *clients, int actual_clients, int acceptor_idx, GameSession *games);
-static void handle_move(Client *clients, int actual_clients, int sender_idx, GameSession *games, int move_index);
+static void handle_challenge(Client *clients, int actual_clients, int sender_idx, const char *target_name);
+static void handle_accept(Client *clients, int sender_idx, GameSession *games);
+static void handle_move(Client *clients, int sender_idx, GameSession *games, int move_index);
 static void handle_help(Client *clients, int sender_idx);
+
+// 格式化游戏板为 ASCII 字符串
+static void format_board_ascii(const Game *game, char *output, size_t output_size);
 
 // 从在线列表移除某个客户端
 static void remove_client(Client *clients, int to_remove, int *actual_clients);
