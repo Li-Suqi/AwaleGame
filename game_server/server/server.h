@@ -35,6 +35,7 @@ typedef struct in_addr IN_ADDR;
 #define BUF_SIZE 1024 // 收发消息缓冲区大小
 
 #define MAX_GAMES 100
+#define MAX_PENDING_CHALLENGES 100
 
 #include "client.h"           // 引入 Client 结构体定义
 #include "../../game/awale.h" // 引入 Awale 游戏逻辑结构体定义
@@ -46,6 +47,12 @@ typedef struct
   Game game;  // 一局 Awalé 游戏状态
   int active; // 1 表示正在进行，0 表示空
 } GameSession;
+
+typedef struct Challenge
+{
+  int challenger_idx; // clients[] 中的索引
+  int target_idx;     // clients[] 中的索引
+} PendingChallenge;
 
 // 初始化/反初始化平台（Windows 需 WSAStartup/WSACleanup）
 static void init(void);
@@ -70,13 +77,18 @@ static void write_client(SOCKET sock, const char *buffer);
 static void send_message_to_all_clients(Client *clients, Client client, int actual, const char *buffer, char from_server);
 
 // 指令处理逻辑
-static void handle_client_command(char *buffer, Client *clients, int actual, int sender_idx, GameSession *games);
-static void handle_login(Client *clients, int actual, int sender_idx, const char *username);
+static void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, int accept_idx, GameSession *games);
+static void handle_login(Client *clients, int actual_clients, int sender_idx, const char *username);
+static void handle_list(Client *clients, int actual_clients, int sender_idx);
+static void handle_challenge(Client *clients, int actual_clients, int challenge_idx, const char *target_name);
+static void handle_accept(Client *clients, int actual_clients, int acceptor_idx, GameSession *games);
+static void handle_move(Client *clients, int actual_clients, int sender_idx, GameSession *games, int move_index);
+static void handle_help(Client *clients, int sender_idx);
 
 // 从在线列表移除某个客户端
-static void remove_client(Client *clients, int to_remove, int *actual);
+static void remove_client(Client *clients, int to_remove, int *actual_clients);
 
 // 关闭所有在线客户端连接
-static void clear_clients(Client *clients, int actual);
+static void clear_clients(Client *clients, int actual_clients);
 
 #endif /* guard */

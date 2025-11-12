@@ -42,7 +42,7 @@ chat/server/server.o: chat/server/server.c chat/server/server.h chat/server/clie
 # --------------------
 # Game Server
 # --------------------
-$(BIN_DIR)/game_server/server: game_server/server/server.o | $(BIN_DIR)
+$(BIN_DIR)/game_server/server: game_server/server/server.o game/awale.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
 game_server/server/server.o: game_server/server/server.c game_server/server/server.h game_server/server/client.h
@@ -61,6 +61,7 @@ game_server/client/client.o: game_server/client/client.c game_server/client/clie
 
 clean:
 	rm -f $(BIN_DIR)/awale $(BIN_DIR)/chat/client $(BIN_DIR)/chat/server \
-		game/*.o chat/*.o game_server/*.o \
-		$(BIN_DIR)/game_server
+		game/*.o chat/*/*.o game_server/*/*.o \
+		$(BIN_DIR)/game_server/*
+	@rmdir $(BIN_DIR)/game_server 2>/dev/null || true
 	@rmdir $(BIN_DIR) 2>/dev/null || true
