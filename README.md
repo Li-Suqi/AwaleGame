@@ -77,6 +77,7 @@ Default TCP port is `1977` for both Chat and Game Server. Logs from the game ser
 ## AI Usage
 - ChatGPT has helped me to understand the socket programming concepts and system call usage in the code.
 - I have discussed with ChatGPT about the structure and logic of the game server, and I have got feedback about the steps to implement the multiplayer awale game.
+- I have used ChatGPT and TRAE to help me debug the code and fix errors.
 - I have used TRAE's auto code completion to edit C code (headers, function declarations).
 - I have used Chinese to write the annotations in the code, and used TRAE to translated them into English across modules.
 - I have used TRAE to drafted and refined README.md.
