@@ -90,6 +90,7 @@ static void handle_help(Client *clients, int sender_idx);
 static void handle_list_games(Client *clients, int sender_idx, GameSession *games);
 static void handle_observe(Client *clients, int observer_idx, GameSession *games, int game_id);
 static void handle_unobserve(Client *clients, int observer_idx, GameSession *games);
+static void handle_msgto(Client *clients, int actual_clients, int sender_idx, const char *arg);
 
 // Format game board as an ASCII string
 static void format_board_ascii(const Game *game, char *output, size_t output_size);

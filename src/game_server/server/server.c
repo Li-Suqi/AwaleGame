@@ -158,7 +158,7 @@ static void app(void)
 static void send_message_to_all_clients(Client *clients, Client sender, int actual_clients, const char *buffer, char from_server)
 {
    char log_msg[BUF_SIZE];
-   snprintf(log_msg, BUF_SIZE, "%s: %s", sender.name, buffer);
+   snprintf(log_msg, BUF_SIZE, "%s", buffer);
    log_event(log_msg);
    int i = 0;
    char message[BUF_SIZE];
@@ -170,8 +170,8 @@ static void send_message_to_all_clients(Client *clients, Client sender, int actu
       {
          if (from_server == 0)
          {
-            strncpy(message, sender.name, BUF_SIZE - 1);
-            strncat(message, " : ", sizeof message - strlen(message) - 1);
+            // strncpy(message, sender.name, BUF_SIZE - 1);
+            // strncat(message, " : ", sizeof message - strlen(message) - 1);
          }
          strncat(message, buffer, sizeof message - strlen(message) - 1);
          write_client(clients[i].sock, message);
@@ -583,19 +583,78 @@ void handle_help(Client *clients, int sender_idx)
 {
    const char *help_msg =
        "Available commands:\n"
-       "  LOGIN <username>      - Log in with a unique name\n"
-       "  LIST                  - Show list of online users\n"
-       "  CHALLENGE <username>  - Challenge a user to a game\n"
-       "  ACCEPT                - Accept a pending challenge\n"
-       "  MOVE <index>          - Make a move (0 to 11)\n"
-       "  LISTGAMES             - Show list of active games\n"
-       "  OBSERVE <index>       - Observe a game (0 to 11)\n"
-       "  UNOBSERVE             - Stop observing a game\n"
-       "  MSG <text>            - Send a global chat message\n"
-       "  HELP                  - Show this help message\n";
+       "  LOGIN <username>        - Log in with a unique name\n"
+       "  LIST                    - Show list of online users\n"
+       "  CHALLENGE <username>    - Challenge a user to a game\n"
+       "  ACCEPT                  - Accept a pending challenge\n"
+       "  MOVE <index>            - Make a move (0 to 11)\n"
+       "  LISTGAMES               - Show list of active games\n"
+       "  OBSERVE <index>         - Observe a game (0 to 11)\n"
+       "  UNOBSERVE               - Stop observing a game\n"
+       "  MSG <text>              - Send a global chat message\n"
+       "  MSGTO <username> <text> - Send a private chat message\n"
+       "  HELP                    - Show this help message\n";
 
    write_client(clients[sender_idx].sock, help_msg);
 }
+
+void handle_msgto(Client *clients, int actual_clients, int sender_idx, const char *arg)
+{
+   if (!clients[sender_idx].logged_in)
+   {
+      write_client(clients[sender_idx].sock, "Please LOGIN first.\n");
+      return;
+   }
+
+   // tokenize the argument
+   char target_name[BUF_SIZE];
+   const char *message_start = strchr(arg, ' ');
+   if (!message_start)
+   {
+      write_client(clients[sender_idx].sock, "Usage: MSGTO <username> <message>\n");
+      return;
+   }
+
+   int name_len = message_start - arg;
+   if (name_len >= BUF_SIZE)
+      name_len = BUF_SIZE - 1;
+   strncpy(target_name, arg, name_len);
+   target_name[name_len] = '\0';
+
+   message_start++; // skip the space between username and message
+
+   // find the target user
+   int target_idx = -1;
+   for (int i = 0; i < actual_clients; ++i)
+   {
+      if (clients[i].logged_in && strcmp(clients[i].name, target_name) == 0)
+      {
+         target_idx = i;
+         break;
+      }
+   }
+
+   if (target_idx == -1)
+   {
+      write_client(clients[sender_idx].sock, "User not found or not online.\n");
+      return;
+   }
+
+   // send private message to the target user
+   char msg[BUF_SIZE];
+   snprintf(msg, BUF_SIZE, "[Private] %s: %s\n", clients[sender_idx].name, message_start);
+   write_client(clients[target_idx].sock, msg);
+
+   // confirm the message to the sender
+   snprintf(msg, BUF_SIZE, "[To %s] Message sent.\n", clients[target_idx].name);
+   write_client(clients[sender_idx].sock, msg);
+
+   // write log
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "MSGTO: %s -> %s : %s", clients[sender_idx].name, target_name, message_start);
+   log_event(log_msg);
+}
+
 // Command routing: parse and dispatch client commands
 void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, GameSession *games)
 {
@@ -654,8 +713,14 @@ void handle_client_command(char *buffer, Client *clients, int actual_clients, in
    }
    else if (strcmp(command, "MSG") == 0 && arg != NULL)
    {
-      // Keep chat feature
-      send_message_to_all_clients(clients, clients[sender_idx], actual_clients, buffer, 0);
+      char msg[BUF_SIZE];
+      snprintf(msg, BUF_SIZE, "%s: %s", clients[sender_idx].name, arg);
+      send_message_to_all_clients(clients, clients[sender_idx], actual_clients, msg, 0);
+      return;
+   }
+   else if (strcmp(command, "MSGTO") == 0 && arg != NULL)
+   {
+      handle_msgto(clients, actual_clients, sender_idx, arg);
       return;
    }
    else
