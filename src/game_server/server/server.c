@@ -255,6 +255,15 @@ void handle_challenge(Client *clients, int actual_clients, int challenger_idx, c
       write_client(clients[challenger_idx].sock, "You cannot challenge yourself.\n");
       return;
    }
+   // Prevent challenging a user who are already in a game
+   for (int i = 0; i < MAX_GAMES; i++)
+   {
+      if (games[i].active && (games[i].player1_idx == challenger_idx || games[i].player2_idx == challenger_idx))
+      {
+         write_client(clients[challenger_idx].sock, "You are already in a game.\n");
+         return;
+      }
+   }
 
    // Search target username among online users
    int target_idx = -1;
@@ -271,6 +280,14 @@ void handle_challenge(Client *clients, int actual_clients, int challenger_idx, c
    {
       write_client(clients[challenger_idx].sock, "User not found.\n");
       return;
+   }
+   for (int i = 0; i < MAX_GAMES; i++)
+   {
+      if (games[i].active && (games[i].player1_idx == target_idx || games[i].player2_idx == target_idx))
+      {
+         write_client(clients[challenger_idx].sock, "User is already in a game.\n");
+         return;
+      }
    }
 
    // Record pending challenge (challenger → target) for ACCEPT
