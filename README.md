@@ -1,8 +1,8 @@
 # Awale Game, Chat, and Multiplayer Server
 
-An educational C project that implements:
+An C project that implements:
 
-- A local Awale (Mancala/Oware) console game
+- A local Awale console game
 - A simple TCP chat server and client
 - A multiplayer Awale game server with a command-driven client
 
@@ -25,18 +25,13 @@ Default TCP port is `1977` for both Chat and Game Server. Logs from the game ser
 - Clean artifacts:
   - `make clean`
 
-This produces:
-- `bin/awale`
-- `bin/chat/server`, `bin/chat/client`
-- `bin/game_server/server`, `bin/game_server/client`
-
-## Run — Local Awale (single player)
+## Run — Local Awale Game (single player)
 - Start the local CLI game:
   - `./bin/awale`
 - Enter a hole index each turn and follow the prompts.
-- Indices are `0..11`:
-  - Player 1 holes: `0..5` (bottom row)
-  - Player 2 holes: `6..11` (top row)
+- Indices are `0-11`:
+  - Player 1 holes: `0-5` (bottom row)
+  - Player 2 holes: `6-11` (top row)
   - The game ends when no valid moves remain; it prints the winner or a draw.
 
 ## Run — Chat Server and Client
@@ -59,11 +54,12 @@ This produces:
    - `LIST` — Show online users
    - `CHALLENGE <username>` — Challenge a user to a game
    - `ACCEPT` — Accept your pending challenge
-   - `MOVE <index>` — Make a move (`0..11`)
+   - `MOVE <index>` — Make a move (`0-11`)
    - `LISTGAMES` — Show active games and their IDs
    - `OBSERVE <game_id>` — Observe a game by ID
    - `UNOBSERVE` — Stop observing
    - `MSG <text>` — Send a global chat message
+   - `MSGTO <username> <text>` — Send a private chat message to a user
    - `HELP` — Show available commands
 
 ### Gameplay Notes
@@ -71,49 +67,19 @@ This produces:
 - Board prints as ASCII for clarity; scores and turns are announced.
 - When the game ends, the server declares the winner to both players and observers.
 
-## Configuration
-- Port: change `#define PORT 1977` in the following headers if needed:
-  - `src/chat/client/client.h` and `src/chat/server/server.h`
-  - `src/game_server/client/client.h` and `src/game_server/server/server.h`
-- Max clients/games: tune in `src/.../server.h` via `MAX_CLIENTS` and `MAX_GAMES`.
-
 ## Logging
 - The game server appends events to `server.log` with timestamps (login, challenges, moves, game over, observer join/leave).
-
-## Troubleshooting
-- “Unknown host”: use an IP (e.g., `127.0.0.1`) or ensure DNS resolves.
-- “Address already in use”: the game server enables `SO_REUSEADDR` (and `SO_REUSEPORT` if available) but another process may occupy the port; stop the other service or change the port in headers.
-- Firewall: allow inbound connections on the chosen TCP port if connecting across machines.
-
-## Project Structure
-```
-AwaleGame/
-├── Makefile
-├── README.md
-├── bin/
-│   ├── awale
-│   ├── chat/
-│   │   ├── client
-│   │   └── server
-│   └── game_server/
-│       ├── client
-│       └── server
-├── server.log
-└── src/
-    ├── game/
-    │   ├── awale.c/.h
-    │   └── main.c
-    ├── chat/
-    │   ├── client/
-    │   └── server/
-    └── game_server/
-        ├── client/
-        └── server/
-```
 
 ## Notes for Windows
 - The code includes WinSock initialization/cleanup stubs.
 - You may need to compile with MSVC or MinGW and adjust include/linker flags for WinSock (`ws2_32`).
 
+## AI Usage
+- ChatGPT has helped me to understand the socket programming concepts and system call usage in the code.
+- I have discussed with ChatGPT about the structure and logic of the game server, and I have got feedback about the steps to implement the multiplayer awale game.
+- I have used TRAE's auto code completion to edit C code (headers, function declarations).
+- I have used Chinese to write the annotations in the code, and used TRAE to translated them into English across modules.
+- I have used TRAE to drafted and refined README.md.
+
 ## License
-This repository is for educational use. Add a license file if you plan to distribute.
+This repository is for educational use. No license is provided.
