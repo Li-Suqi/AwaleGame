@@ -17,8 +17,8 @@
 #define INVALID_SOCKET -1
 #define SOCKET_ERROR -1
 #define closesocket(s) close(s)
-typedef int SOCKET;                     // 统一套接字类型为 int（Unix 系）
-typedef struct sockaddr_in SOCKADDR_IN; // IPv4 地址结构体
+typedef int SOCKET;                     // Unify socket type to int (Unix)
+typedef struct sockaddr_in SOCKADDR_IN; // IPv4 address structure
 typedef struct sockaddr SOCKADDR;
 typedef struct in_addr IN_ADDR;
 
@@ -28,55 +28,58 @@ typedef struct in_addr IN_ADDR;
 
 #endif
 
-#define CRLF "\r\n"     // 网络消息换行符（兼容 Windows 文本行）
-#define PORT 1977       // 服务器监听端口
-#define MAX_CLIENTS 100 // 支持的最大同时连接数
+#define CRLF "\r\n"     // Network message newline (Windows-compatible)
+#define PORT 1977       // Server listening port
+#define MAX_CLIENTS 100 // Maximum concurrent connections supported
 
-#define BUF_SIZE 1024 // 收发消息缓冲区大小
+#define BUF_SIZE 1024 // Buffer size for sending/receiving messages
 
 #define MAX_GAMES 100
 #define MAX_PENDING_CHALLENGES 100
 
-#include "client.h"           // 引入 Client 结构体定义
-#include "../../game/awale.h" // 引入 Awale 游戏逻辑结构体定义
+#include "client.h"           // Include Client struct definition
+#include "../../game/awale.h" // Include Awale game logic definitions
 
-typedef struct
+typedef struct GameSession
 {
-  int player1_idx; // clients[] 中的索引
+  int player1_idx; // Index in clients[]
   int player2_idx;
-  Game game;  // 一局 Awalé 游戏状态
-  int active; // 1 表示正在进行，0 表示空
+  Game game;  // One Awalé game state
+  int active; // 1 means active, 0 means empty
+
+  int observer_count;                // Number of clients observing this game
+  int observer_indices[MAX_CLIENTS]; // Indices of observing clients
 } GameSession;
 
 typedef struct Challenge
 {
-  int challenger_idx; // clients[] 中的索引
-  int target_idx;     // clients[] 中的索引
+  int challenger_idx; // Index in clients[]
+  int target_idx;     // Index in clients[]
 } PendingChallenge;
 
-// 初始化/反初始化平台（Windows 需 WSAStartup/WSACleanup）
+// Initialize/cleanup platform (Windows requires WSAStartup/WSACleanup)
 static void init(void);
 static void end(void);
 
-// 服务器主循环：select 监听键盘、监听套接字与各客户端套接字
+// Server main loop: select monitors keyboard, listening socket, and client sockets
 static void app(void);
 
-// 创建、绑定并监听套接字
+// Create, bind, and listen on socket
 static int init_connection(void);
 
-// 关闭监听套接字
+// Close listening socket
 static void end_connection(int sock);
 
-// 从客户端读取数据；返回 0 表示断开，>0 表示读到字节数
+// Read data from client; 0 means disconnected, >0 is bytes read
 static int read_client(SOCKET sock, char *buffer);
 
-// 向客户端写入一条消息
+// Write a message to client
 static void write_client(SOCKET sock, const char *buffer);
 
-// 向所有其他客户端广播消息；from_server=1 表示系统通知
+// Broadcast to other clients; from_server=1 indicates system notice
 static void send_message_to_all_clients(Client *clients, Client client, int actual, const char *buffer, char from_server);
 
-// 指令处理逻辑
+// Command handling logic
 static void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, GameSession *games);
 static void handle_login(Client *clients, int actual_clients, int sender_idx, const char *username);
 static void handle_list(Client *clients, int actual_clients, int sender_idx);
@@ -84,14 +87,20 @@ static void handle_challenge(Client *clients, int actual_clients, int sender_idx
 static void handle_accept(Client *clients, int sender_idx, GameSession *games);
 static void handle_move(Client *clients, int sender_idx, GameSession *games, int move_index);
 static void handle_help(Client *clients, int sender_idx);
+static void handle_list_games(Client *clients, int sender_idx, GameSession *games);
+static void handle_observe(Client *clients, int observer_idx, GameSession *games, int game_id);
+static void handle_unobserve(Client *clients, int observer_idx, GameSession *games);
 
-// 格式化游戏板为 ASCII 字符串
+// Format game board as an ASCII string
 static void format_board_ascii(const Game *game, char *output, size_t output_size);
 
-// 从在线列表移除某个客户端
+// Remove a client from the online list
 static void remove_client(Client *clients, int to_remove, int *actual_clients);
 
-// 关闭所有在线客户端连接
+// Close all online client connections
 static void clear_clients(Client *clients, int actual_clients);
+
+// Persist server event logs
+static void log_event(const char *event);
 
 #endif /* guard */

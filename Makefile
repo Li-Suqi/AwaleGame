@@ -13,46 +13,46 @@ $(BIN_DIR):
 # --------------------
 # Game (Awale)
 # --------------------
-$(BIN_DIR)/awale: game/main.o game/awale.o | $(BIN_DIR)
+$(BIN_DIR)/awale: src/game/main.o src/game/awale.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-game/main.o: game/main.c game/awale.h
-	$(CC) $(CFLAGS) -Igame -c -o $@ $<
+src/game/main.o: src/game/main.c src/game/awale.h
+	$(CC) $(CFLAGS) -Isrc/game -c -o $@ $<
 
-game/awale.o: game/awale.c game/awale.h
-	$(CC) $(CFLAGS) -Igame -c -o $@ $<
+src/game/awale.o: src/game/awale.c src/game/awale.h
+	$(CC) $(CFLAGS) -Isrc/game -c -o $@ $<
 
 
 # --------------------
 # Chat
 # --------------------
-$(BIN_DIR)/chat/client: chat/client/client.o | $(BIN_DIR)
+$(BIN_DIR)/chat/client: src/chat/client/client.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-chat/client/client.o: chat/client/client.c chat/client/client.h
-	$(CC) $(CFLAGS) -Ichat -c -o $@ $<
+src/chat/client/client.o: src/chat/client/client.c src/chat/client/client.h
+	$(CC) $(CFLAGS) -Isrc/chat -c -o $@ $<
 
-$(BIN_DIR)/chat/server: chat/server/server.o | $(BIN_DIR)
+$(BIN_DIR)/chat/server: src/chat/server/server.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-chat/server/server.o: chat/server/server.c chat/server/server.h chat/server/client.h 
-	$(CC) $(CFLAGS) -Ichat -c -o $@ $<
+src/chat/server/server.o: src/chat/server/server.c src/chat/server/server.h src/chat/server/client.h 
+	$(CC) $(CFLAGS) -Isrc/chat -c -o $@ $<	
 
 
 # --------------------
 # Game Server
 # --------------------
-$(BIN_DIR)/game_server/server: game_server/server/server.o game/awale.o | $(BIN_DIR)
+$(BIN_DIR)/game_server/server: src/game_server/server/server.o src/game/awale.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-game_server/server/server.o: game_server/server/server.c game_server/server/server.h game_server/server/client.h
-	$(CC) $(CFLAGS) -Igame_server -c -o $@ $<
+src/game_server/server/server.o: src/game_server/server/server.c src/game_server/server/server.h src/game_server/server/client.h
+	$(CC) $(CFLAGS) -Isrc/game_server -c -o $@ $<
 
-$(BIN_DIR)/game_server/client: game_server/client/client.o | $(BIN_DIR)
+$(BIN_DIR)/game_server/client: src/game_server/client/client.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-game_server/client/client.o: game_server/client/client.c game_server/client/client.h
-	$(CC) $(CFLAGS) -Igame_server -c -o $@ $<
+src/game_server/client/client.o: src/game_server/client/client.c src/game_server/client/client.h
+	$(CC) $(CFLAGS) -Isrc/game_server -c -o $@ $<
 	
 # --------------------
 # Utilities
@@ -61,7 +61,7 @@ game_server/client/client.o: game_server/client/client.c game_server/client/clie
 
 clean:
 	rm -f $(BIN_DIR)/awale $(BIN_DIR)/chat/client $(BIN_DIR)/chat/server \
-		game/*.o chat/*/*.o game_server/*/*.o \
+		src/game/*.o src/chat/*/*.o src/game_server/*/*.o \
 		$(BIN_DIR)/game_server/*
 	@rmdir $(BIN_DIR)/game_server 2>/dev/null || true
 	@rmdir $(BIN_DIR) 2>/dev/null || true

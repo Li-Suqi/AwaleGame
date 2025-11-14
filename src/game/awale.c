@@ -43,7 +43,7 @@ int is_valid_move(const Game *game, int hole_index)
 int play_move(Game *game, int hole_index)
 {
   if (!is_valid_move(game, hole_index))
-    return 1; // 非法也不退出游戏
+    return 1; // Invalid move does not terminate the game
 
   int seeds = game->board[hole_index];
   game->board[hole_index] = 0;
@@ -53,13 +53,13 @@ int play_move(Game *game, int hole_index)
   {
     pos = (pos + 1) % TOTAL_HOLES;
     if (pos != hole_index)
-    { // 跳过起始坑
+    { // Skip the starting hole
       game->board[pos]++;
       seeds--;
     }
   }
 
-  // 尝试吃子（仅吃对方的坑且最后一颗落在其坑上且为2或3）
+  // Attempt capture: only opponent pits; last seed lands on their pit with 2 or 3
   int captured = 0;
   while (1)
   {
@@ -92,7 +92,7 @@ int check_game_over(const Game *game)
   if (total_seeds == 0)
     return 1;
 
-  // 某一边完全没有种子
+  // One side has no seeds
   int p1 = 0, p2 = 0;
   for (int i = 0; i < 6; ++i)
     p1 += game->board[i];

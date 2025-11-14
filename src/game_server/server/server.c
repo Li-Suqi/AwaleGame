@@ -3,12 +3,13 @@
 #include <errno.h>
 #include <string.h>
 #include <signal.h>
+#include <time.h>
 
 #include "server.h"
 #include "client.h"
 
-GameSession games[MAX_GAMES];            // 管理最多 100 场对局
-static volatile sig_atomic_t g_stop = 0; // 捕获信号以优雅退出
+GameSession games[MAX_GAMES];            // Manage up to 100 concurrent game sessions
+static volatile sig_atomic_t g_stop = 0; // Capture signals for graceful shutdown
 
 static void on_signal(int sig)
 {
@@ -21,8 +22,8 @@ static void setup_signals(void)
    signal(SIGINT, on_signal);
    signal(SIGTERM, on_signal);
 }
-PendingChallenge pending_challenges[MAX_PENDING_CHALLENGES]; // 管理最多 100 个待处理挑战
-int pending_challenges_count = 0;                            // 当前待处理挑战数量
+PendingChallenge pending_challenges[MAX_PENDING_CHALLENGES]; // Track up to 100 pending challenges
+int pending_challenges_count = 0;                            // Current count of pending challenges
 
 static void init(void)
 {
@@ -44,7 +45,7 @@ static void end(void)
 #endif
 }
 
-// 服务器主循环：监听新连接与所有已连接客户端，用 select 同步处理并广播消息
+// Server main loop: monitor new connections and clients; use select to handle events and broadcast
 static void app(void)
 {
    SOCKET sock = init_connection();
@@ -54,9 +55,9 @@ static void app(void)
    int actual_clients = 0;
    int max = sock;
    /* an array for all clients */
-   Client clients[MAX_CLIENTS]; // 简单数组保存所有在线客户端信息
+   Client clients[MAX_CLIENTS]; // Simple array to store all connected clients
 
-   fd_set rdfs; // 读集合：监视键盘、监听套接字及各客户端套接字
+   fd_set rdfs; // Read set: monitor keyboard, listening socket, and client sockets
 
    setup_signals();
    while (!g_stop)
@@ -64,34 +65,34 @@ static void app(void)
       int i = 0;
       FD_ZERO(&rdfs);
 
-      /* add STDIN_FILENO */ // 把标准输入加入监视；按键可让服务优雅退出
+      /* add STDIN_FILENO */ // Add standard input to monitor; keystroke triggers graceful exit
       FD_SET(STDIN_FILENO, &rdfs);
 
-      /* add the connection socket */ // 监听套接字；有新连接时就绪
+      /* add the connection socket */ // Listening socket; ready when new connection arrives
       FD_SET(sock, &rdfs);
 
-      /* add socket of each client */ // 把每个已连接客户端的套接字加入监视
+      /* add socket of each client */ // Add each connected client's socket to monitor set
       for (i = 0; i < actual_clients; i++)
       {
          FD_SET(clients[i].sock, &rdfs);
       }
 
-      if (select(max + 1, &rdfs, NULL, NULL, NULL) == -1) // 等待任一 fd 可读
+      if (select(max + 1, &rdfs, NULL, NULL, NULL) == -1) // Wait until any fd is readable
       {
          perror("select()");
          exit(errno);
       }
 
-      /* something from standard input : i.e keyboard */ // 键盘输入：用于停止服务器
+      /* something from standard input : i.e keyboard */ // Keyboard input: used to stop the server
       if (FD_ISSET(STDIN_FILENO, &rdfs))
       {
          /* stop process when type on keyboard */
          break;
       }
-      else if (FD_ISSET(sock, &rdfs)) // 有新连接到来
+      else if (FD_ISSET(sock, &rdfs)) // New connection incoming
       {
          /* new client */
-         SOCKADDR_IN csin = {0}; // 存放新连接的对端地址
+         SOCKADDR_IN csin = {0}; // Remote address for the new connection
          socklen_t sinsize = sizeof csin;
          int csock = accept(sock, (SOCKADDR *)&csin, &sinsize);
          if (csock == SOCKET_ERROR)
@@ -100,26 +101,27 @@ static void app(void)
             continue;
          }
 
-         /* after connecting the client sends its name */ // 新客户连接后先发送昵称
+         /* after connecting the client sends its name */ // After connecting, client sends its nickname
          if (read_client(csock, buffer) == -1)
          {
             /* disconnected */
             continue;
          }
 
-         /* what is the new maximum fd ? */ // 更新 select 的最大 fd 范围
+         /* what is the new maximum fd ? */ // Update the max fd range for select
          max = csock > max ? csock : max;
 
          FD_SET(csock, &rdfs);
 
-         Client c = (Client){.sock = csock, .name = ""}; // 保存新客户端信息
+         Client c = (Client){.sock = csock, .name = ""}; // Save new client info
+         write_client(csock, "Welcome to the Awale Game Server! \nYou can use HELP command to get available commands. \n");
          printf("new client : %s\n", buffer);
          // strncpy(c.name, buffer, BUF_SIZE - 1);
          c.logged_in = 0;
          clients[actual_clients] = c;
          actual_clients++;
       }
-      else // 现有某个客户端通过socket发送了数据
+      else // An existing client sent data via its socket
       {
          int i = 0;
          for (i = 0; i < actual_clients; i++)
@@ -129,32 +131,35 @@ static void app(void)
             {
                Client client = clients[i];
                int c = read_client(clients[i].sock, buffer);
-               /* client disconnected */ // 返回 0 表示该客户端已断开
+               /* client disconnected */ // Return 0 means the client disconnected
                if (c == 0)
                {
                   closesocket(clients[i].sock);
-                  remove_client(clients, i, &actual_clients); // 从数组中移除
+                  remove_client(clients, i, &actual_clients); // Remove from array
                   strncpy(buffer, client.name, BUF_SIZE - 1);
                   strncat(buffer, " disconnected !", BUF_SIZE - strlen(buffer) - 1);
-                  send_message_to_all_clients(clients, client, actual_clients, buffer, 1); // 广播断开通知
+                  send_message_to_all_clients(clients, client, actual_clients, buffer, 1); // Broadcast disconnect notice
                }
                else
                {
                   handle_client_command(buffer, clients, actual_clients, i, games);
                }
-               break; // 处理完当前事件后跳出，重新 select，每次只处理一个客户端
+               break; // Handle one event, then loop back to select
             }
          }
       }
    }
 
-   clear_clients(clients, actual_clients); // 关闭所有剩余连接
-   end_connection(sock);                   // 关闭监听套接字
+   clear_clients(clients, actual_clients); // Close all remaining connections
+   end_connection(sock);                   // Close listening socket
 }
 
-// 给所有其他客户端发送消息；from_server=0 时加上 “name : ” 前缀
+// Send message to other clients; when from_server=0 add "name : " prefix
 static void send_message_to_all_clients(Client *clients, Client sender, int actual_clients, const char *buffer, char from_server)
 {
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "%s: %s", sender.name, buffer);
+   log_event(log_msg);
    int i = 0;
    char message[BUF_SIZE];
    message[0] = 0;
@@ -174,7 +179,7 @@ static void send_message_to_all_clients(Client *clients, Client sender, int actu
    }
 }
 
-// 处理登录指令：检查用户名是否已被使用，若未被使用则登录成功
+// Handle LOGIN: check if username is taken; log in otherwise
 void handle_login(Client *clients, int actual_clients, int sender_idx, const char *username)
 {
    if (clients[sender_idx].logged_in)
@@ -183,7 +188,7 @@ void handle_login(Client *clients, int actual_clients, int sender_idx, const cha
       return;
    }
 
-   // 检查用户名是否已被其他人使用
+   // Check if username is already in use
    for (int i = 0; i < actual_clients; ++i)
    {
       if (clients[i].logged_in && strcmp(clients[i].name, username) == 0)
@@ -193,19 +198,23 @@ void handle_login(Client *clients, int actual_clients, int sender_idx, const cha
       }
    }
 
-   // 登录成功
+   // Login successful
    strncpy(clients[sender_idx].name, username, BUF_SIZE - 1);
    clients[sender_idx].logged_in = 1;
    write_client(clients[sender_idx].sock, "LOGIN_OK\n");
    printf("Client %s logged in.\n", username);
 
-   // 可选：广播通知
+   // Optional: broadcast join notice
    char message[BUF_SIZE];
    snprintf(message, BUF_SIZE, "[Server] %s joined the server.\n", username);
    send_message_to_all_clients(clients, clients[sender_idx], actual_clients, message, 1);
+
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "LOGIN: %s", username);
+   log_event(log_msg);
 }
 
-// 处理列表指令：发送当前在线用户列表
+// Handle LIST: send currently online users
 void handle_list(Client *clients, int actual_clients, int sender_idx)
 {
    if (!clients[sender_idx].logged_in)
@@ -230,24 +239,24 @@ void handle_list(Client *clients, int actual_clients, int sender_idx)
    write_client(clients[sender_idx].sock, list);
 }
 
-// 处理挑战指令：检查目标用户是否在线，若在线则通知目标用户被挑战
+// Handle CHALLENGE: verify target is online and notify them
 void handle_challenge(Client *clients, int actual_clients, int challenger_idx, const char *target_name)
 {
-   // 检查自己是否已登录
+   // Ensure requester is logged in
    if (!clients[challenger_idx].logged_in)
    {
       write_client(clients[challenger_idx].sock, "Please LOGIN first.\n");
       return;
    }
 
-   // 检查是否挑战自己
+   // Prevent challenging yourself
    if (strcmp(clients[challenger_idx].name, target_name) == 0)
    {
       write_client(clients[challenger_idx].sock, "You cannot challenge yourself.\n");
       return;
    }
 
-   // 在在线用户中查找目标用户名
+   // Search target username among online users
    int target_idx = -1;
    for (int i = 0; i < actual_clients; ++i)
    {
@@ -264,39 +273,43 @@ void handle_challenge(Client *clients, int actual_clients, int challenger_idx, c
       return;
    }
 
-   // 记录挑战状态（如 challenger → target）用于 ACCEPT 使用
+   // Record pending challenge (challenger → target) for ACCEPT
    pending_challenges[pending_challenges_count].challenger_idx = challenger_idx;
    pending_challenges[pending_challenges_count].target_idx = target_idx;
    pending_challenges_count++;
 
-   // 通知目标用户被挑战
+   // Notify target user of the challenge
    char msg_to_target[BUF_SIZE];
    snprintf(msg_to_target, BUF_SIZE, "CHALLENGE FROM %s, enter ACCEPT to accept.\n", clients[challenger_idx].name);
    write_client(clients[target_idx].sock, msg_to_target);
 
-   // 提示发起人
+   // Inform challenger
    char msg_to_challenger[BUF_SIZE];
    snprintf(msg_to_challenger, BUF_SIZE, "Challenge sent to %s.\n", target_name);
    write_client(clients[challenger_idx].sock, msg_to_challenger);
+
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "CHALLENGE: %s -> %s.", clients[challenger_idx].name, target_name);
+   log_event(log_msg);
 }
 
-// 处理接受指令：检查是否有未处理的挑战，若有则接受挑战
+// Handle ACCEPT: check pending challenges and start a game
 void handle_accept(Client *clients, int sender_idx, GameSession *games)
 {
-   // 检查自己是否已登录
+   // Ensure requester is logged in
    if (!clients[sender_idx].logged_in)
    {
       write_client(clients[sender_idx].sock, "Please LOGIN first.\n");
       return;
    }
-   // 查找是谁发起了挑战
+   // Find who challenged the requester
    int chanllenger_idx = -1;
    for (int i = 0; i < pending_challenges_count; i++)
    {
       if (strcmp(clients[pending_challenges[i].target_idx].name, clients[sender_idx].name) == 0)
       {
          chanllenger_idx = pending_challenges[i].challenger_idx;
-         // 从待处理挑战列表中移除该挑战
+         // Remove this challenge from pending list
          pending_challenges[i] = pending_challenges[pending_challenges_count - 1];
          pending_challenges_count--;
          break;
@@ -309,7 +322,11 @@ void handle_accept(Client *clients, int sender_idx, GameSession *games)
       return;
    }
 
-   // 找一个空的game slot
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "Game started: %s vs %s.", clients[sender_idx].name, clients[chanllenger_idx].name);
+   log_event(log_msg);
+
+   // Find an available game slot
    int game_idx = -1;
    for (int i = 0; i < MAX_GAMES; i++)
    {
@@ -325,21 +342,21 @@ void handle_accept(Client *clients, int sender_idx, GameSession *games)
       return;
    }
 
-   // 初始化游戏会话
+   // Initialize game session
    games[game_idx].active = 1;
    games[game_idx].player1_idx = chanllenger_idx;
    games[game_idx].player2_idx = sender_idx;
    init_game(&games[game_idx].game);
 
-   // 随机决定先手（0 表示玩家1，1 表示玩家2）
+   // Randomly decide first player (0: player1, 1: player2)
    int first = rand() % 2;
    games[game_idx].game.current_player = first;
 
-   // 固定编号提示：挑战者始终为玩家1，接受者始终为玩家2
+   // Fixed assignment: challenger is player1, acceptor is player2
    write_client(clients[games[game_idx].player1_idx].sock, "GAME STARTED. YOU ARE PLAYER 1.\n");
    write_client(clients[games[game_idx].player2_idx].sock, "GAME STARTED. YOU ARE PLAYER 2.\n");
 
-   // 发送初始棋盘状态（广播给双方）
+   // Send initial board state to both players
    char board_msg[BUF_SIZE];
    snprintf(board_msg, BUF_SIZE, "Game started. It's Player %d's turn.\n", games[game_idx].game.current_player + 1);
    write_client(clients[games[game_idx].player1_idx].sock, board_msg);
@@ -350,7 +367,7 @@ void handle_accept(Client *clients, int sender_idx, GameSession *games)
    write_client(clients[games[game_idx].player2_idx].sock, board_msg_ascii);
 }
 
-// 格式化游戏板为 ASCII 字符串
+// Format board as ASCII string
 void format_board_ascii(const Game *game, char *output, size_t output_size)
 {
    snprintf(output, output_size,
@@ -362,16 +379,16 @@ void format_board_ascii(const Game *game, char *output, size_t output_size)
             game->board[0], game->board[1], game->board[2], game->board[3], game->board[4], game->board[5]);
 }
 
-// 处理移动指令：检查是否是当前玩家的回合，若有效则执行移动，执行play_move()更新游戏状态
+// Handle MOVE: ensure it's player's turn; run play_move() and update state
 void handle_move(Client *clients, int sender_idx, GameSession *games, int move_index)
 {
-   // 检查自己是否已登录
+   // Ensure requester is logged in
    if (!clients[sender_idx].logged_in)
    {
       write_client(clients[sender_idx].sock, "Please LOGIN first.\n");
       return;
    }
-   // step1:找到玩家所在对局
+   // Step 1: find the game session the player is in
    int game_idx = -1;
    for (int i = 0; i < MAX_GAMES; i++)
    {
@@ -388,7 +405,7 @@ void handle_move(Client *clients, int sender_idx, GameSession *games, int move_i
    }
    GameSession *session = &games[game_idx];
    Game *game = &session->game;
-   // step2:确认当前回合是否是玩家的回合
+   // Step 2: verify it's the player's turn
    int current_turn = game->current_player;
    int expected_idx = current_turn == 0 ? session->player1_idx : session->player2_idx;
    if (sender_idx != expected_idx)
@@ -396,25 +413,38 @@ void handle_move(Client *clients, int sender_idx, GameSession *games, int move_i
       write_client(clients[sender_idx].sock, "It's not your turn.\n");
       return;
    }
-   // step3:检查移动是否有效，是否是合法落子
+   // Step 3: validate the move
    if (!is_valid_move(game, move_index))
    {
       write_client(clients[sender_idx].sock, "Invalid move. Please try again.\n");
       return;
    }
-   // step4:执行移动
+   // Step 4: execute the move
    int game_continues = play_move(game, move_index);
-   // step5:更新游戏状态，发送新棋盘状态给双方
+   // Log player's move
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "MOVE: Player %s played at %d.", clients[sender_idx].name, move_index);
+   log_event(log_msg);
+   // Step 5: update game state and send board to both
    char board_msg[BUF_SIZE];
    snprintf(board_msg, BUF_SIZE, "Board updated: %s played at %d.\n", clients[sender_idx].name, move_index);
    write_client(clients[session->player1_idx].sock, board_msg);
    write_client(clients[session->player2_idx].sock, board_msg);
-   // 输出格式化游戏棋盘
+   // Output formatted board
    char board_msg_ascii[BUF_SIZE];
    format_board_ascii(game, board_msg_ascii, BUF_SIZE);
    write_client(clients[session->player1_idx].sock, board_msg_ascii);
    write_client(clients[session->player2_idx].sock, board_msg_ascii);
-   // step6:检查游戏是否结束，若结束则宣布胜者
+   // Send board state to all observers
+   for (int i = 0; i < session->observer_count; i++)
+   {
+      int observer_idx = session->observer_indices[i];
+      write_client(clients[observer_idx].sock, board_msg);
+      write_client(clients[observer_idx].sock, board_msg_ascii);
+   }
+   snprintf(log_msg, BUF_SIZE, "BOARD: %s", board_msg_ascii);
+   log_event(log_msg);
+   // Step 6: check game over; announce winner
    if (!game_continues)
    {
       int winner = get_winner(game);
@@ -426,12 +456,129 @@ void handle_move(Client *clients, int sender_idx, GameSession *games, int move_i
 
       write_client(clients[session->player1_idx].sock, winner_msg);
       write_client(clients[session->player2_idx].sock, winner_msg);
+      // Send winner message to all observers
+      for (int i = 0; i < session->observer_count; i++)
+      {
+         int observer_idx = session->observer_indices[i];
+         write_client(clients[observer_idx].sock, winner_msg);
+      }
 
       session->active = 0;
+
+      // Log game over
+      snprintf(log_msg, BUF_SIZE, "GAME OVER: %s vs %s. Winner: %s", clients[session->player1_idx].name, clients[session->player2_idx].name, winner == -1 ? "Draw" : clients[(winner == 0) ? session->player1_idx : session->player2_idx].name);
+      log_event(log_msg);
+   }
+}
+// Handle LISTGAMES: send list of active games
+void handle_list_games(Client *clients, int sender_idx, GameSession *games)
+{
+   if (!clients[sender_idx].logged_in)
+   {
+      write_client(clients[sender_idx].sock, "Please LOGIN first.\n");
+      return;
+   }
+   int found = 0;
+   char games_msg[BUF_SIZE] = "Active games:\n";
+   for (int i = 0; i < MAX_GAMES; i++)
+   {
+      if (games[i].active)
+      {
+         char game_info[BUF_SIZE];
+         snprintf(game_info, BUF_SIZE, "Game %d: %s vs %s\n", i, clients[games[i].player1_idx].name, clients[games[i].player2_idx].name);
+         strcat(games_msg, game_info);
+         found = 1;
+      }
+   }
+   if (found == 0)
+   {
+      write_client(clients[sender_idx].sock, "No active games.\n");
+   }
+   else
+      write_client(clients[sender_idx].sock, games_msg);
+}
+
+void handle_observe(Client *clients, int observer_idx, GameSession *games, int game_id)
+{
+   if (!clients[observer_idx].logged_in)
+   {
+      write_client(clients[observer_idx].sock, "Please LOGIN first.\n");
+      return;
+   }
+   // Validate game exists and is active
+   if (game_id < 0 || game_id >= MAX_GAMES || !games[game_id].active)
+   {
+      write_client(clients[observer_idx].sock, "Invalid game index or game not active.\n");
+      return;
+   }
+
+   GameSession *session = &games[game_id];
+
+   // Already observing?
+   for (int i = 0; i < session->observer_count; i++)
+   {
+      if (session->observer_indices[i] == observer_idx)
+      {
+         write_client(clients[observer_idx].sock, "You are already observing this game.\n");
+         return;
+      }
+   }
+   if (session->observer_count >= MAX_CLIENTS)
+   {
+      write_client(clients[observer_idx].sock, "Game already reached maximum clients.\n");
+      return;
+   }
+   // Add to observer list
+   session->observer_indices[session->observer_count++] = observer_idx;
+   char log_msg[BUF_SIZE];
+   snprintf(log_msg, BUF_SIZE, "OBSERVER JOINED: %s", clients[observer_idx].name);
+   log_event(log_msg);
+   write_client(clients[session->player1_idx].sock, log_msg);
+   write_client(clients[session->player2_idx].sock, log_msg);
+   // Confirmation message
+   char confirm_msg[BUF_SIZE];
+   snprintf(confirm_msg, BUF_SIZE, "You are now observing game %d. %s vs %s.\n", game_id, clients[session->player1_idx].name, clients[session->player2_idx].name);
+   write_client(clients[observer_idx].sock, confirm_msg);
+   // Send current board state
+   char board_msg_ascii[BUF_SIZE];
+   format_board_ascii(&session->game, board_msg_ascii, BUF_SIZE);
+   write_client(clients[observer_idx].sock, board_msg_ascii);
+}
+// Handle UNOBSERVE: remove client from observers
+void handle_unobserve(Client *clients, int observer_idx, GameSession *games)
+{
+   if (!clients[observer_idx].logged_in)
+   {
+      write_client(clients[observer_idx].sock, "Please LOGIN first.\n");
+      return;
+   }
+   // Check if in observer list
+   for (int game_id = 0; game_id < MAX_GAMES; game_id++)
+   {
+      if (!games[game_id].active)
+         continue;
+      for (int i = 0; i < games[game_id].observer_count; i++)
+      {
+         if (games[game_id].observer_indices[i] == observer_idx)
+         {
+            // Remove from observer list
+            for (int j = i; j < games[game_id].observer_count - 1; j++)
+               games[game_id].observer_indices[j] = games[game_id].observer_indices[j + 1];
+            games[game_id].observer_count--;
+
+            char log_msg[BUF_SIZE];
+            snprintf(log_msg, BUF_SIZE, "OBSERVER LEFT: %s", clients[observer_idx].name);
+            log_event(log_msg);
+            write_client(clients[games[game_id].player1_idx].sock, log_msg);
+            write_client(clients[games[game_id].player2_idx].sock, log_msg);
+            write_client(clients[observer_idx].sock, "You have left the game.\n");
+            return;
+         }
+      }
    }
 }
 
-// 处理帮助指令：发送可用指令列表
+// Handle HELP: send available commands
 void handle_help(Client *clients, int sender_idx)
 {
    const char *help_msg =
@@ -441,12 +588,15 @@ void handle_help(Client *clients, int sender_idx)
        "  CHALLENGE <username>  - Challenge a user to a game\n"
        "  ACCEPT                - Accept a pending challenge\n"
        "  MOVE <index>          - Make a move (0 to 11)\n"
-       "  HELP                  - Show this help message\n"
-       "  MSG <text>            - Send a chat message (optional)\n";
+       "  LISTGAMES             - Show list of active games\n"
+       "  OBSERVE <index>       - Observe a game (0 to 11)\n"
+       "  UNOBSERVE             - Stop observing a game\n"
+       "  MSG <text>            - Send a global chat message\n"
+       "  HELP                  - Show this help message\n";
 
    write_client(clients[sender_idx].sock, help_msg);
 }
-// 指令处理逻辑：解析客户端发送的指令并执行相应操作
+// Command routing: parse and dispatch client commands
 void handle_client_command(char *buffer, Client *clients, int actual_clients, int sender_idx, GameSession *games)
 {
    char *command = strtok(buffer, " ");
@@ -481,19 +631,40 @@ void handle_client_command(char *buffer, Client *clients, int actual_clients, in
       handle_move(clients, sender_idx, games, move_index);
       return;
    }
+   else if (strcmp(command, "LISTGAMES") == 0)
+   {
+      handle_list_games(clients, sender_idx, games);
+      return;
+   }
+   else if (strcmp(command, "OBSERVE") == 0 && arg != NULL)
+   {
+      int game_idx = atoi(arg);
+      handle_observe(clients, sender_idx, games, game_idx);
+      return;
+   }
+   else if (strcmp(command, "UNOBSERVE") == 0)
+   {
+      handle_unobserve(clients, sender_idx, games);
+      return;
+   }
    else if (strcmp(command, "HELP") == 0)
    {
       handle_help(clients, sender_idx);
       return;
    }
+   else if (strcmp(command, "MSG") == 0 && arg != NULL)
+   {
+      // Keep chat feature
+      send_message_to_all_clients(clients, clients[sender_idx], actual_clients, buffer, 0);
+      return;
+   }
    else
    {
-      // 保留聊天功能
-      send_message_to_all_clients(clients, clients[sender_idx], actual_clients, buffer, 0);
+      handle_help(clients, sender_idx);
    }
 }
 
-// 创建监听套接字并绑定到 PORT，随后开始监听
+// Create listening socket, bind to PORT, and start listening
 static int init_connection(void)
 {
    SOCKET sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -505,7 +676,7 @@ static int init_connection(void)
       exit(errno);
    }
 
-   // 允许快速重启与端口复用：避免退出后端口短暂不可用
+   // Allow fast restart and port reuse to avoid TIME_WAIT issues
    int opt = 1;
    if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) == -1)
    {
@@ -534,10 +705,10 @@ static int init_connection(void)
       exit(errno);
    }
 
-   return sock; // 返回监听中的套接字
+   return sock; // Return listening socket
 }
 
-// 从数组中移除一个客户端，并把后面的元素前移覆盖
+// Remove a client from the array; shift subsequent items left
 static void remove_client(Client *clients, int to_remove, int *actual_clients)
 {
    /* we remove the client in the array */
@@ -571,7 +742,7 @@ static void write_client(SOCKET sock, const char *buffer)
    }
 }
 
-// 关闭所有客户端连接
+// Close all client connections
 static void clear_clients(Client *clients, int actual_clients_ptr)
 {
    int i = 0;
@@ -584,6 +755,19 @@ static void clear_clients(Client *clients, int actual_clients_ptr)
 static void end_connection(int sock)
 {
    closesocket(sock);
+}
+
+void log_event(const char *event)
+{
+   FILE *log_file = fopen("server.log", "a"); // Open log file in append mode
+   if (!log_file)
+      return;
+   time_t now = time(NULL);
+   struct tm *tm = localtime(&now);
+   char time_str[20];
+   strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm);
+   fprintf(log_file, "[%s] %s\n", time_str, event);
+   fclose(log_file);
 }
 
 int main(int argc, char **argv)

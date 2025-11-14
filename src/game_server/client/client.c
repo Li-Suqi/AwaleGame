@@ -25,34 +25,34 @@ static void end(void)
 #endif
 }
 
-// 客户端：连接服务器后，发送昵称并进入主循环，使用 select 同时监听键盘与套接字
+// Client: connect to server, send nickname, then enter main loop; use select to monitor keyboard and socket simultaneously
 static void app(const char *address, const char *name)
 {
    SOCKET sock = init_connection(address);
    char buffer[BUF_SIZE];
 
-   fd_set rdfs; // 读集合：由 FD_ZERO/FD_SET 管理，用于 select
+   fd_set rdfs; // Read set: managed by FD_ZERO/FD_SET, used with select
 
-   /* send our name */ // 第一次发送昵称，服务器用它作为显示前缀
+   /* send our name */ // First send nickname; server uses it as display prefix
    write_server(sock, name);
 
-   while (1) // 主循环：select 让我们同时处理键盘和网络事件
+   while (1) // Main loop: select lets us handle keyboard and network events simultaneously
    {
       FD_ZERO(&rdfs);
 
-      /* add STDIN_FILENO */ // 把标准输入加入监视，用于读取键盘输入
+      /* add STDIN_FILENO */ // Add standard input to monitor for keyboard input
       FD_SET(STDIN_FILENO, &rdfs);
 
-      /* add the socket */ // 把与服务器的套接字加入监视，用于接收消息
+      /* add the socket */ // Add the server socket to monitor for incoming messages
       FD_SET(sock, &rdfs);
 
-      if (select(sock + 1, &rdfs, NULL, NULL, NULL) == -1) // 等待任一文件描述符可读
+      if (select(sock + 1, &rdfs, NULL, NULL, NULL) == -1) // Wait for any file descriptor to be readable
       {
          perror("select()");
          exit(errno);
       }
 
-      /* something from standard input : i.e keyboard */ // 键盘输入就绪：读取一行并发送给服务器
+      /* something from standard input : i.e keyboard */ // Keyboard input ready: read a line and send to server
       if (FD_ISSET(STDIN_FILENO, &rdfs))
       {
          fgets(buffer, BUF_SIZE - 1, stdin);
@@ -69,25 +69,25 @@ static void app(const char *address, const char *name)
                buffer[BUF_SIZE - 1] = 0;
             }
          }
-         write_server(sock, buffer); // 把用户输入作为消息发出
+         write_server(sock, buffer); // Send user input as a message
       }
-      else if (FD_ISSET(sock, &rdfs)) // 套接字就绪：来自服务器的消息
+      else if (FD_ISSET(sock, &rdfs)) // Socket ready: message from server
       {
          int n = read_server(sock, buffer);
-         /* server down */ // n==0 表示服务器关闭连接
+         /* server down */ // n==0 indicates server closed the connection
          if (n == 0)
          {
             printf("Server disconnected !\n");
             break;
          }
-         puts(buffer); // 打印服务器广播的文本
+         puts(buffer); // Print text broadcast from server
       }
    }
 
-   end_connection(sock); // 关闭套接字，结束会话
+   end_connection(sock); // Close socket and end session
 }
 
-// 建立到服务器的 TCP 连接：解析地址，配置 SOCKADDR_IN 并调用 connect
+// Establish TCP connection: resolve address, configure SOCKADDR_IN, and connect
 static int init_connection(const char *address)
 {
    SOCKET sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -100,7 +100,7 @@ static int init_connection(const char *address)
       exit(errno);
    }
 
-   hostinfo = gethostbyname(address); // 解析主机名或 IP 字符串
+   hostinfo = gethostbyname(address); // Resolve hostname or IP string
    if (hostinfo == NULL)
    {
       fprintf(stderr, "Unknown host %s.\n", address);
@@ -117,16 +117,16 @@ static int init_connection(const char *address)
       exit(errno);
    }
 
-   return sock; // 返回已连接的套接字
+   return sock; // Return connected socket
 }
 
-// 关闭连接（跨平台：在非 Windows 上等价于 close）
+// Close connection (cross-platform: equivalent to close on non-Windows)
 static void end_connection(int sock)
 {
    closesocket(sock);
 }
 
-// 从服务器读取一条消息，返回字节数；返回 0 表示对端已关闭
+// Read a message from server, return bytes; 0 indicates peer closed
 static int read_server(SOCKET sock, char *buffer)
 {
    int n = 0;
@@ -137,12 +137,12 @@ static int read_server(SOCKET sock, char *buffer)
       exit(errno);
    }
 
-   buffer[n] = 0; // 保证以 0 结尾，便于作为字符串使用
+   buffer[n] = 0; // Ensure null-termination for string usage
 
    return n;
 }
 
-// 向服务器发送一条文本消息
+// Send a text message to server
 static void write_server(SOCKET sock, const char *buffer)
 {
    if (send(sock, buffer, strlen(buffer), 0) < 0)
@@ -152,7 +152,7 @@ static void write_server(SOCKET sock, const char *buffer)
    }
 }
 
-// 程序入口：argv[1] 为服务器地址，argv[2] 为昵称
+// Program entry: argv[1] is server address, argv[2] is nickname
 int main(int argc, char **argv)
 {
    if (argc < 2)
@@ -163,7 +163,7 @@ int main(int argc, char **argv)
 
    init();
 
-   app(argv[1], argv[2]); // 进入主循环
+   app(argv[1], argv[2]); // Enter main loop
 
    end();
 
